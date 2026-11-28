@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B5A43">
+<title>Smart Receipt Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600;800&family=Sofia+Sans+Extra+Condensed:wght@600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+<script>document.documentElement.classList.add("js")</script>
+</head>
+<body>
+{% set month_names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] %}
+{% macro money(x) %}{{ "{:,.2f}".format(x)|replace(",", "\u00a0") }}{% endmacro %}
+{% macro whole(x) %}{{ "{:,.0f}".format(x)|replace(",", "\u00a0") }}{% endmacro %}
+{% macro day(d) %}{% if d and d|length >= 10 %}{{ d[8:10]|int }} {{ month_names[d[5:7]|int - 1][:3] }}{% else %}No date{% endif %}{% endmacro %}
+{% macro month_title(m) %}{% if m[4:5] == "-" %}{{ month_names[m[5:7]|int - 1] }} {{ m[:4] }}{% else %}{{ m }}{% endif %}{% endmacro %}
+{% set count = expenses|length %}
+{% set figure = money(grand_total) %}
+{% set dated = by_month|rejectattr(0, "equalto", "No date")|list %}
+{% set undated = by_month|selectattr(0, "equalto", "No date")|list %}
+
+<a class="skip" href="#receipts">Skip to the receipts</a>
+
+<div class="counter">
+
+  <header class="side side-main">
+    <p class="wordmark">Smart Receipt Tracker</p>
+
+    <h1 class="total" aria-label="{{ figure }} MAD spent">
+      <span class="total-figure">{{ figure[:-3] }}<span class="total-cents">{{ figure[-3:] }}</span></span>
+      <span class="total-unit">MAD</span>
+    </h1>
+    <p class="total-note">spent across {{ count }} receipt{{ "" if count == 1 else "s" }}</p>
+
+    <form id="upload" class="upload" action="/upload" method="post" enctype="multipart/form-data">
+      <input id="receipt" class="upload-file" type="file" name="receipt" accept="image/*" required>
+      <label for="receipt" class="button upload-pick">Add a receipt photo</label>
+      <button type="submit" class="button upload-send">Read this receipt</button>
+      <p class="upload-hint">or drop a photo anywhere on this page</p>
+    </form>
+
+    {% if tip %}
+    <aside class="slip">
+      <h2 class="slip-title">Latest AI tip</h2>
+      <p class="slip-text">{{ tip }}</p>
+    </aside>
+    {% endif %}
+  </header>
+
+  <main id="receipts" class="roll" tabindex="-1">
+    <div class="roll-slot" aria-hidden="true"></div>
+    <div class="roll-clip">
+      <div class="paper">
+
+        <section id="job" class="job" aria-live="polite" hidden>
+          <div class="job-body">
+            <div class="job-scan">
+              <img id="job-photo" alt="The receipt photo being read">
+              <span class="job-line" aria-hidden="true"></span>
+            </div>
+            <ol id="job-stages" class="job-stages">
+              <li>Storing the photo in Blob Storage</li>
+              <li>Reading it with Document Intelligence</li>
+              <li>Choosing a category and a tip</li>
+              <li>Saving the expense to Table Storage</li>
+            </ol>
+            <p class="job-clock"><span id="job-seconds">0.0</span> s</p>
+            <p id="job-error" class="job-error" hidden></p>
+          </div>
+        </section>
+
+        {% if message %}
+        <p id="notice" class="notice {{ 'notice-added' if message.startswith('Added') else 'notice-problem' }}" role="status">{{ message }}</p>
+        {% endif %}
+
+        <header class="paper-head">
+          <h2 class="paper-title">Receipts</h2>
+          <p id="filter-note" class="paper-note">{% if count %}Newest first{% endif %}</p>
+          <button id="filter-clear" class="paper-clear" type="button" hidden>Show all</button>
+        </header>
+
+        {% if not count %}
+        <p class="empty">No receipts yet. Add a photo and it prints here with its store, date, category and total.</p>
+        {% endif %}
+
+        {% for month, amount in dated + undated %}
+        <section class="month">
+          <h3 class="month-head">
+            <span>{{ month_title(month) }}</span>
+            <span class="month-sum">{{ money(amount) }}</span>
+          </h3>
+          <ul class="lines">
+            {% for e in expenses if (e.date[:7] or "No date") == month %}
+            <li class="line" data-category="{{ e.category }}" data-merchant="{{ e.merchant }}" data-total="{{ e.total_mad }}" data-amount="{{ e.total }}">
+              <span class="line-store">{{ e.merchant }}</span>
+              <span class="line-total">{{ money(e.total) }} <span class="line-currency">{{ e.currency }}</span>{% if e.currency != "MAD" %} <span class="line-currency">≈ {{ money(e.total_mad) }} MAD</span>{% endif %}</span>
+              <span class="line-meta"><span>{{ day(e.date) }}</span><span>{{ e.category }}</span></span>
+              <a class="line-photo" href="{{ e.image }}" target="_blank" rel="noopener" data-caption="{{ e.merchant }}, {{ day(e.date) }}, {{ money(e.total) }} {{ e.currency }}">Photo<span class="visually-hidden"> of the {{ e.merchant }} receipt</span></a>
+            </li>
+            {% endfor %}
+          </ul>
+        </section>
+        {% endfor %}
+
+        {% if count %}
+        <footer class="paper-foot">
+          <p class="paper-sum">
+            <span id="sum-label">Total</span>
+            <strong><span id="sum-figure">{{ figure }}</span> MAD</strong>
+          </p>
+          <p id="sum-count" class="paper-count">{{ count }} receipt{{ "" if count == 1 else "s" }}</p>
+        </footer>
+        {% endif %}
+
+      </div>
+    </div>
+  </main>
+
+  <div class="side side-stats">
+    {% if by_category %}
+    <section class="panel">
+      <h2 class="panel-title">By category</h2>
+      <ul id="categories" class="cats">
+        {% for category, amount in by_category %}
+        <li>
+          <button class="cat" type="button" data-category="{{ category }}" aria-pressed="false">
+            <span class="cat-name">{{ category }}</span>
+            <span class="cat-amount">{{ money(amount) }}</span>
+            <span class="cat-track"><span class="cat-fill" style="--share: {{ (amount / by_category[0][1]) if by_category[0][1] else 0 }}"></span></span>
+            <span class="cat-share">{{ "%.0f"|format((amount / grand_total * 100) if grand_total else 0) }}% of spending</span>
+          </button>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="panel-hint">Select a category to filter the receipts.</p>
+    </section>
+    {% endif %}
+
+    {% set recent = dated[:6]|reverse|list %}
+    {% if recent %}
+    {% set peak = recent|map(attribute=1)|max %}
+    <section class="panel">
+      <h2 class="panel-title">By month</h2>
+      <ol class="months">
+        {% for month, amount in recent %}
+        <li class="month-col">
+          <span class="month-value">{{ whole(amount) }}</span>
+          <span class="month-bar" style="--share: {{ (amount / peak) if peak else 0 }}"></span>
+          <span class="month-label">{{ month_names[month[5:7]|int - 1][:3] }}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      <p class="panel-hint">MAD per month{% if dated|length > 6 %}, last six months{% endif %}. Every month is subtotalled on the roll.</p>
+    </section>
+    {% endif %}
+  </div>
+
+</div>
+
+<div class="dropzone" aria-hidden="true"><p>Drop the receipt photo</p></div>
+
+<dialog id="viewer" class="viewer" aria-labelledby="viewer-caption">
+  <img id="viewer-photo" alt="">
+  <div class="viewer-bar">
+    <p id="viewer-caption"></p>
+    <a id="viewer-link" href="#" target="_blank" rel="noopener">Open full size</a>
+    <form method="dialog"><button class="viewer-close" type="submit">Close</button></form>
+  </div>
+</dialog>
+
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>

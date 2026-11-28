@@ -1,0 +1,13 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "python",
+    "STORAGE_CONNECTION": "",
+    "DOC_ENDPOINT": "",
+    "DOC_KEY": "",
+    "LLM_ENDPOINT": "",
+    "LLM_KEY": "",
+    "LLM_MODEL": "gpt-4.1-mini"
+  }
+}
