@@ -75,7 +75,7 @@ burst.py                       Load test
 
 ## Run it
 
-You need an Azure Storage account (container `receipts`, table `expenses`), a Document Intelligence resource and a gpt-4.1-mini deployment in Foundry.
+You need an Azure Storage account (container `receipts`, table `expenses`), a Document Intelligence resource and a gpt-4.1-mini deployment in Foundry  .
 
 Function:
 
@@ -111,4 +111,4 @@ python burst.py https://<your-site> 400
 
 ## Next steps
 
-User login with Microsoft Entra ID, live exchange rates, monthly budgets with alerts, managed identities instead of keys.
+User login with Microsoft Entra ID, live exchange rates, monthly budgets with alerts, managed identities instead of keys  .
